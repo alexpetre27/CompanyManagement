@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, Flame } from "lucide-react";
-import { Project } from "./project";
+import type { Project } from "./project";
 
 export type DifficultyLevel = "LOW" | "MEDIUM" | "HIGH";
 
@@ -8,14 +8,7 @@ export interface Task {
   title: string;
   projectName: string;
   isCompleted: boolean;
-  difficulty?: DifficultyLevel;
-}
-
-export interface UserWithRole {
-  name?: string | null;
-  email?: string | null;
-  image?: string | null;
-  role?: string;
+  difficulty?: DifficultyLevel | null;
 }
 
 export interface DashboardUser {
@@ -27,14 +20,23 @@ export interface DashboardUser {
 export interface DashboardStats {
   activeProjects: number;
   teamMembers: number;
-  hoursWorked: number;
+  completedTasks: number;
   productivity: number;
+}
+
+export interface DashboardProject {
+  id: string;
+  name: string;
+  version: string;
+  updatedAt: string;
+  status: string;
+  teamCount: number;
 }
 
 export interface DashboardData {
   user: DashboardUser;
   stats: DashboardStats;
-  recentProjects: Project[];
+  recentProjects: DashboardProject[];
   todayTasks: Task[];
 }
 
@@ -51,15 +53,11 @@ export interface AdminStats {
   serverLoad: string;
   errorCount: number;
   activeSessions: number;
+  /** Projects with status ACTIVE. */
+  activeProjects: number;
+  totalProjects: number;
+  /** Latest registrations (up to 10), newest first. */
   systemEvents: SystemEvent[];
-}
-
-export interface StatCardProps {
-  icon: React.ReactNode;
-  label: string;
-  value: string | number;
-  trend: string;
-  color: "blue" | "purple" | "green" | "orange" | "emerald" | "indigo";
 }
 
 export interface CreateTaskDialogProps {
@@ -99,7 +97,8 @@ export const themeConfig = {
     border: "border-amber-100",
     accent: "text-amber-600",
     ring: "focus:ring-amber-100",
-    button: "bg-amber-500 hover:bg-amber-600 shadow-amber-200",
+    // amber-700: white text on amber-500 is unreadable (about 2:1 contrast).
+    button: "bg-amber-700 hover:bg-amber-800 shadow-amber-200",
     icon: AlertCircle,
     gradient: "from-amber-50/50 to-white",
   },
@@ -113,22 +112,3 @@ export const themeConfig = {
     gradient: "from-rose-50/50 to-white",
   },
 };
- export interface SystemEvent {
-  id: number;
-  action: string;
-  user: string;
-  time: string;
-}
-
-export interface AdminStats {
-  totalUsers: number;
-  newUsersToday: number;
-  serverLoad: string;
-  errorCount: number;
-  activeSessions: number;
-  systemEvents: SystemEvent[];
-}
-
-export interface SessionUser {
-  role?: string;
-}

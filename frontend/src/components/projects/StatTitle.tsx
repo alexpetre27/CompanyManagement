@@ -1,54 +1,86 @@
-import React from "react";
+import { cn } from "@/lib/utils";
+import { CountUp } from "@/components/CountUp";
 
-interface IconProps {
-  size?: string | number;
-  className?: string;
+/**
+ * Counts a stat value up when it is a plain count (12) or a percentage ("40%");
+ * anything else ("Online", "10:27") is shown as it is.
+ */
+export function countUpValue(value: React.ReactNode): React.ReactNode {
+  if (typeof value === "number" && Number.isFinite(value)) return <CountUp value={value} />;
+  if (typeof value === "string") {
+    const match = /^(\d+)(%?)$/.exec(value.trim());
+    if (match) return <CountUp value={Number(match[1])} suffix={match[2]} />;
+  }
+  return value;
 }
 
-interface StatTileProps {
-  icon: React.ReactNode;
+export type StatAccent = "indigo" | "violet" | "emerald" | "amber" | "slate";
+
+export interface StatItem {
   label: string;
-  value: string | number;
-  color: "indigo" | "purple" | "emerald" | "orange";
-  trend?: string;
+  value: React.ReactNode;
+  /** Optional second line under the number, e.g. "of 4 total". */
+  hint?: React.ReactNode;
+  icon?: React.ReactNode;
+  /** Colour of the icon tile: each figure keeps one identity colour wherever it appears. */
+  accent?: StatAccent;
+  /** Colours the number, e.g. a status that is down. */
+  tone?: "default" | "good" | "bad";
 }
 
-export function StatTile({ icon, label, value, color, trend }: StatTileProps) {
-  const colors = {
-    indigo: "bg-indigo-50 text-indigo-600",
-    purple: "bg-purple-50 text-purple-600",
-    emerald: "bg-emerald-50 text-emerald-600",
-    orange: "bg-orange-50 text-orange-600",
-  };
+const TONE: Record<NonNullable<StatItem["tone"]>, string> = {
+  default: "text-ink",
+  good: "text-emerald-700",
+  bad: "text-rose-600",
+};
 
+// Explicit dark variants: the -600 shades stay solid fills elsewhere (checkboxes, buttons),
+// so they are not remapped globally.
+const ACCENT: Record<StatAccent, string> = {
+  indigo: "bg-indigo-50 text-indigo-600 dark:text-indigo-300",
+  violet: "bg-violet-50 text-violet-600 dark:text-violet-300",
+  emerald: "bg-emerald-50 text-emerald-600 dark:text-emerald-300",
+  amber: "bg-amber-50 text-amber-600 dark:text-amber-300",
+  slate: "bg-slate-100 text-slate-500",
+};
+
+/**
+ * Key numbers as one band split by hairlines, instead of a row of separate cards.
+ * Two columns on small screens, four from lg up.
+ */
+export function StatBand({ items, className }: { items: StatItem[]; className?: string }) {
   return (
-    <div className="group bg-white rounded-[24px] p-5 border border-slate-100 shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1 flex flex-col justify-between h-full">
-      <div className="flex justify-between items-start">
+    <dl className={cn("grid grid-cols-2 lg:grid-cols-4 rounded-panel border border-line bg-white elevate", className)}>
+      {items.map((item, i) => (
         <div
-          className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-110 ${colors[color]}`}
+          key={item.label}
+          className={cn(
+            "flex min-w-0 flex-col gap-3 px-5 py-5 border-line",
+            i % 2 === 1 && "border-l",
+            i > 0 && "lg:border-l",
+            i >= 2 && "border-t lg:border-t-0",
+          )}
         >
-          {React.isValidElement<IconProps>(icon)
-            ? React.cloneElement(icon, { size: 20 })
-            : icon}
+          <dt className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-slate-500">
+            {item.icon && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-lg [&_svg]:size-4",
+                  ACCENT[item.accent ?? "slate"],
+                )}
+              >
+                {item.icon}
+              </span>
+            )}
+            <span className="truncate">{item.label}</span>
+          </dt>
+          <dd className={cn("type-display text-[1.75rem] leading-none tabular-nums truncate", TONE[item.tone ?? "default"])}>
+            {countUpValue(item.value)}
+          </dd>
+          {item.hint && <dd className="-mt-1 text-xs text-slate-500">{item.hint}</dd>}
         </div>
-
-        {trend && (
-          <span
-            className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border border-current opacity-80 ${colors[color]}`}
-          >
-            {trend}
-          </span>
-        )}
-      </div>
-
-      <div className="mt-4">
-        <div className="text-2xl font-black text-slate-800 tracking-tight leading-none">
-          {value}
-        </div>
-        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2">
-          {label}
-        </div>
-      </div>
-    </div>
+      ))}
+    </dl>
   );
 }

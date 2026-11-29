@@ -1,55 +1,66 @@
 "use server";
 
-import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
-import { getUsersServer } from "@/types/data";
-
-const API_URL = process.env.INTERNAL_API_URL || "http://backend:8080/api";
+import { redirect } from "next/navigation";
+import { backendFetch, toActionResult } from "@/lib/server/backend";
+import { getUsersServer } from "@/lib/server/data";
+import type { CreateProjectPayload, Project, UpdateProjectPayload } from "@/types/project";
 
 export async function getMembersAction() {
-  return await getUsersServer();
+  return getUsersServer();
 }
 
-export async function createProjectAction(payload: any) {
-  const session = await auth();
-
-  if (!session?.accessToken || !session?.user?.email) {
-    throw new Error("Unauthorized");
-  }
-
-  const res = await fetch(`${API_URL}/projects/create`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${session.accessToken}`,
-      "X-User-Email": session.user.email,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!res.ok) {
-    const errorData = await res.text();
-    throw new Error(errorData || "Failed to create project");
-  }
-
+function revalidateProjects(id?: number) {
   revalidatePath("/projects");
-  return { success: true };
+  if (id != null) revalidatePath(`/projects/${id}`);
+  revalidatePath("/");
 }
 
-export async function unassignUserAction(userId: number) {
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Unauthorized");
+export async function createProjectAction(payload: CreateProjectPayload) {
+  const result = await toActionResult(
+    () =>
+      backendFetch<{ id: number }>("/projects/create", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    "Project created",
+  );
+  if (result.success) revalidateProjects();
+  return result;
+}
 
-  const res = await fetch(`${API_URL}/users/${userId}/unassign`, {
-    method: "PATCH",
-    headers: {
-      Authorization: `Bearer ${session.accessToken}`,
-      "Content-Type": "application/json",
-    },
-  });
+export async function updateProjectAction(id: number, payload: UpdateProjectPayload) {
+  if (!Number.isInteger(id) || id <= 0) {
+    return { success: false as const, message: "Invalid project." };
+  }
+  const result = await toActionResult(
+    () =>
+      backendFetch<Project>(`/projects/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    "Project updated",
+  );
+  if (result.success) revalidateProjects(id);
+  return result;
+}
 
-  if (!res.ok) throw new Error("Failed to unassign");
+/**
+ * Deletes the project and, on success, redirects to /projects (the details page
+ * it is called from would 404 if it were re-rendered). Only failures are returned.
+ */
+export async function deleteProjectAction(id: number) {
+  if (!Number.isInteger(id) || id <= 0) {
+    return { success: false as const, message: "Invalid project." };
+  }
+  const result = await toActionResult(
+    () => backendFetch<void>(`/projects/${id}`, { method: "DELETE" }),
+    "Project deleted",
+  );
+  if (!result.success) return result;
 
+  revalidateProjects(id);
+  // Former members are now unassigned.
   revalidatePath("/users");
-  return { success: true };
+  redirect("/projects");
 }

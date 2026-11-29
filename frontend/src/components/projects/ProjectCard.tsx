@@ -1,77 +1,64 @@
-"use client";
-
-import { Card } from "@/components/ui/card";
-import { MoreVertical, Users, Globe, Github } from "lucide-react";
+import Link from "next/link";
+import { Users, Globe, Github } from "lucide-react";
 import { ProjectCardProps } from "@/types/project";
+import { StatusBadge } from "@/components/projects/StatusBadge";
 
-export function ProjectCard({ project, onClick }: ProjectCardProps) {
-  const statusColors: Record<string, string> = {
-    ACTIVE: "bg-blue-50 text-blue-600 border-blue-100",
-    COMPLETED: "bg-green-50 text-green-600 border-green-100",
-    ON_HOLD: "bg-orange-50 text-orange-600 border-orange-100",
-    DEFAULT: "bg-slate-50 text-slate-600 border-slate-100",
-  };
-
-  const statusStyle = statusColors[project.status] || statusColors.DEFAULT;
+/** A project in the grid view. The whole card is one link to the project's page. */
+export function ProjectCard({ project }: ProjectCardProps) {
+  const members = project.teamCount || 0;
+  const stack = project.techStack ?? [];
 
   return (
-    <Card
-      onClick={() => onClick(project)}
-      className="p-5 border-none shadow-sm rounded-4xl bg-white transition-all duration-200 hover:shadow-md hover:-translate-y-1 group cursor-pointer h-full flex flex-col"
+    <Link
+      href={`/projects/${project.id}`}
+      className="group flex h-full flex-col rounded-panel border border-line bg-white p-5 elevate transition-[translate,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-indigo-200 hover:elevate-lift"
     >
-      <div className="flex justify-between items-start mb-3">
-        <span
-          className={`text-[10px] font-bold px-2 py-1 rounded-lg border ${statusStyle}`}
-        >
-          {project.status.replace("_", " ")}
-        </span>
-        <div className="text-slate-300">
-          <MoreVertical size={16} />
-        </div>
-      </div>
-
-      <h3 className="text-sm font-bold text-[#1a1f36] mb-1 group-hover:text-[#6366f1] transition-colors">
-        {project.name}
-      </h3>
-      <p className="text-[11px] text-slate-400 leading-relaxed mb-4 line-clamp-2 flex-1">
-        {project.description || "No description provided."}
-      </p>
-
-      <div className="flex gap-1 flex-wrap mb-4">
-        {project.techStack?.slice(0, 3).map((tech) => (
-          <span
-            key={tech}
-            className="text-[9px] bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-100"
-          >
-            {tech}
-          </span>
-        ))}
-        {(project.techStack?.length || 0) > 3 && (
-          <span className="text-[9px] text-slate-400">
-            +{(project.techStack?.length || 0) - 3}
-          </span>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <StatusBadge status={project.status} />
+        {project.version && (
+          <span className="truncate text-xs font-medium tabular-nums text-slate-500">{project.version}</span>
         )}
       </div>
 
-      <div className="flex items-center justify-between pt-4 border-t border-slate-50 mt-auto">
-        <div className="flex items-center gap-1.5 text-slate-400">
-          <Users size={14} />
-          <span className="text-[11px] font-medium">
-            {project.teamCount || 0}
-          </span>
+      <h3 className="type-wide mb-1.5 text-base font-bold leading-snug text-ink group-hover:text-indigo-700">
+        {project.name}
+      </h3>
+      <p className="mb-4 line-clamp-2 flex-1 text-sm leading-relaxed text-slate-500">
+        {project.description || "No description provided."}
+      </p>
+
+      {stack.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {stack.slice(0, 3).map((tech) => (
+            <span key={tech} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+              {tech}
+            </span>
+          ))}
+          {stack.length > 3 && <span className="px-1 py-0.5 text-xs text-slate-500">+{stack.length - 3} more</span>}
         </div>
-        <div className="flex items-center gap-2 text-slate-400">
+      )}
+
+      <div className="mt-auto flex items-center justify-between border-t border-line pt-4 text-slate-500">
+        <span className="flex items-center gap-1.5 text-xs font-medium">
+          <Users size={14} aria-hidden="true" />
+          {members === 1 ? "1 member" : `${members} members`}
+        </span>
+        <span className="flex items-center gap-2.5 text-xs">
+          {project.port != null && <span className="tabular-nums">Port {project.port}</span>}
           {project.repoUrl && (
-            <Github size={14} className="hover:text-black transition-colors" />
+            <>
+              <Github size={14} aria-hidden="true" />
+              <span className="sr-only">Has a repository</span>
+            </>
           )}
           {project.liveUrl && (
-            <Globe
-              size={14}
-              className="hover:text-blue-500 transition-colors"
-            />
+            <>
+              <Globe size={14} aria-hidden="true" />
+              <span className="sr-only">Has a live URL</span>
+            </>
           )}
-        </div>
+        </span>
       </div>
-    </Card>
+    </Link>
   );
 }
