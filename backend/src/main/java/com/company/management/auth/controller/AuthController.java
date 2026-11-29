@@ -20,12 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
     static final String INTERNAL_SECRET_HEADER = "X-Internal-Secret";
+    /** The end user's address, forwarded by the Next.js server; only trusted with the internal secret. */
+    static final String CLIENT_IP_HEADER = "X-Client-IP";
+    private static final Pattern IP_ADDRESS = Pattern.compile("^[0-9A-Fa-f:.]{2,45}$");
 
     private final AuthService authService;
     private final UserService userService;
@@ -39,9 +43,20 @@ public class AuthController {
         this.internalApiSecret = internalApiSecret.getBytes(StandardCharsets.UTF_8);
     }
 
+    /**
+     * Every browser login arrives from the Next.js server, so the TCP peer is always the same. That server
+     * forwards the browser's address in {@value #CLIENT_IP_HEADER} together with the shared secret; without
+     * a valid secret the header is ignored and the call is rate-limited as a direct API call.
+     */
     @PostMapping("/login")
-    public ResponseEntity<LoginResponseDTO> login(@Valid @RequestBody LoginRequestDTO dto) {
-        return ResponseEntity.ok(authService.login(dto));
+    public ResponseEntity<LoginResponseDTO> login(
+            @Valid @RequestBody LoginRequestDTO dto,
+            @RequestHeader(value = INTERNAL_SECRET_HEADER, required = false) String providedSecret,
+            @RequestHeader(value = CLIENT_IP_HEADER, required = false) String clientIp) {
+        String source = isTrustedCaller(providedSecret) && clientIp != null && IP_ADDRESS.matcher(clientIp.trim()).matches()
+                ? clientIp.trim()
+                : null;
+        return ResponseEntity.ok(authService.login(dto, source));
     }
 
     @PostMapping("/register")

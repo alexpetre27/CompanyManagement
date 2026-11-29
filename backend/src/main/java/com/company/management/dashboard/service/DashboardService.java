@@ -8,17 +8,18 @@ import com.company.management.dashboard.dto.DashboardDTOs.TaskSummaryDTO;
 import com.company.management.dashboard.dto.DashboardDTOs.UserSummaryDTO;
 import com.company.management.projects.model.Microservice;
 import com.company.management.projects.repository.MicroserviceRepository;
+import com.company.management.projects.repository.TeamCount;
 import com.company.management.tasks.model.Task;
 import com.company.management.tasks.repository.TaskRepository;
 import com.company.management.users.model.User;
 import com.company.management.users.repository.UserRepository;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class DashboardService {
@@ -40,35 +41,33 @@ public class DashboardService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
 
-        List<Microservice> allServices = microserviceRepository.findAll(Sort.by(Sort.Direction.DESC, "updatedAt"));
+        List<Microservice> recentServices = microserviceRepository.findTop5ByOrderByUpdatedAtDesc();
+        Map<Long, Integer> teamCounts = TeamCount.byProject(microserviceRepository.countTeamMembersByProject());
         List<Task> userTasks = taskRepository.findByOwnerEmailIgnoreCaseOrderByIdDesc(user.getEmail());
 
-        int activeProjectsCount = (int) allServices.stream()
-                .filter(s -> "active".equalsIgnoreCase(s.getStatus()) || "running".equalsIgnoreCase(s.getStatus()))
-                .count();
+        int activeProjectsCount = (int) microserviceRepository.countByStatusIgnoreCase("ACTIVE");
         int completedTasks = (int) userTasks.stream().filter(Task::getIsCompleted).count();
         int productivity = userTasks.isEmpty() ? 0 : completedTasks * 100 / userTasks.size();
 
         StatsDTO stats = new StatsDTO(
                 activeProjectsCount,
-                (int) userRepository.count(),
+                teamSize(user, teamCounts),
                 completedTasks,
                 productivity
         );
 
-        List<ProjectSummaryDTO> projects = allServices.stream()
-                .limit(5)
+        List<ProjectSummaryDTO> projects = recentServices.stream()
                 .map(ms -> new ProjectSummaryDTO(
                         ms.getId().toString(),
                         ms.getName(),
                         ms.getVersion() != null ? ms.getVersion() : "v1.0",
                         relativeTime(ms.getUpdatedAt()),
                         ms.getStatus(),
-                        ms.getTeamMembers().size()))
+                        teamCounts.getOrDefault(ms.getId(), 0)))
                 .toList();
 
+        // All of the user's tasks, newest first (the UI scrolls long lists).
         List<TaskSummaryDTO> tasks = userTasks.stream()
-                .limit(10)
                 .map(t -> new TaskSummaryDTO(
                         t.getId().toString(),
                         t.getTitle(),
@@ -84,6 +83,13 @@ public class DashboardService {
         );
 
         return new DashboardData(userDTO, stats, projects, tasks);
+    }
+
+    /** Users assigned to the same project as {@code user}, including the user; 0 when unassigned. */
+    private static int teamSize(User user, Map<Long, Integer> teamCounts) {
+        Microservice project = user.getProject();
+        if (project == null || project.getId() == null) return 0;
+        return teamCounts.getOrDefault(project.getId(), 0);
     }
 
     static String relativeTime(LocalDateTime time) {

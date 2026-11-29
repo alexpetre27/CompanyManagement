@@ -42,8 +42,8 @@ export { expect };
 
 export async function login(page: Page, id: string, pw: string) {
   await page.goto("/login");
-  await page.getByPlaceholder("Email or Username").fill(id);
-  await page.getByPlaceholder("Password").fill(pw);
+  await page.getByLabel("Email or username").fill(id);
+  await page.getByLabel("Password", { exact: true }).fill(pw);
   await page.getByRole("button", { name: "Sign In" }).click();
   await page.waitForURL((u) => u.pathname === "/");
   await expect(page.getByRole("heading", { name: /Hello,/ })).toBeVisible();

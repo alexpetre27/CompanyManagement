@@ -3,8 +3,11 @@ package com.company.management.admin.service;
 import com.company.management.admin.dto.AdminDTOs.AdminStatsDTO;
 import com.company.management.admin.dto.AdminDTOs.SystemEventDTO;
 import com.company.management.common.exception.ErrorCounter;
+import com.company.management.projects.repository.MicroserviceRepository;
 import com.company.management.users.model.User;
 import com.company.management.users.repository.UserRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,14 +20,21 @@ import java.util.List;
 @Service
 public class AdminStatsService {
 
+    static final int RECENT_EVENTS = 10;
+
     private static final DateTimeFormatter EVENT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final UserRepository userRepository;
+    private final MicroserviceRepository microserviceRepository;
     private final ActivityTracker activityTracker;
     private final ErrorCounter errorCounter;
 
-    public AdminStatsService(UserRepository userRepository, ActivityTracker activityTracker, ErrorCounter errorCounter) {
+    public AdminStatsService(UserRepository userRepository,
+                             MicroserviceRepository microserviceRepository,
+                             ActivityTracker activityTracker,
+                             ErrorCounter errorCounter) {
         this.userRepository = userRepository;
+        this.microserviceRepository = microserviceRepository;
         this.activityTracker = activityTracker;
         this.errorCounter = errorCounter;
     }
@@ -34,7 +44,10 @@ public class AdminStatsService {
         long totalUsers = userRepository.count();
         long newUsersToday = userRepository.countByCreatedAtAfter(LocalDate.now().atStartOfDay());
 
-        List<SystemEventDTO> events = userRepository.findTop5ByOrderByCreatedAtDesc().stream()
+        // The newest registrations, newest first (id breaks ties between identical timestamps).
+        PageRequest newest = PageRequest.of(0, RECENT_EVENTS,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        List<SystemEventDTO> events = userRepository.findAll(newest).getContent().stream()
                 .map(this::toRegistrationEvent)
                 .toList();
 
@@ -44,7 +57,9 @@ public class AdminStatsService {
                 currentLoad(),
                 errorCounter.get(),
                 activityTracker.countActiveUsers(),
-                events
+                events,
+                microserviceRepository.countByStatusIgnoreCase("ACTIVE"),
+                microserviceRepository.count()
         );
     }
 

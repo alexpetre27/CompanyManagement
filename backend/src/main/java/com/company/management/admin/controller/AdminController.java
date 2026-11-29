@@ -7,9 +7,7 @@ import com.company.management.admin.service.AdminStatsService;
 import com.company.management.admin.service.MaintenanceModeService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.SpringApplication;
-import org.springframework.cache.CacheManager;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -31,16 +29,13 @@ public class AdminController {
     private static final Logger log = LoggerFactory.getLogger(AdminController.class);
 
     private final ConfigurableApplicationContext context;
-    private final ObjectProvider<CacheManager> cacheManager;
     private final MaintenanceModeService maintenanceModeService;
     private final AdminStatsService adminStatsService;
 
     public AdminController(ConfigurableApplicationContext context,
-                           ObjectProvider<CacheManager> cacheManager,
                            MaintenanceModeService maintenanceModeService,
                            AdminStatsService adminStatsService) {
         this.context = context;
-        this.cacheManager = cacheManager;
         this.maintenanceModeService = maintenanceModeService;
         this.adminStatsService = adminStatsService;
     }
@@ -71,19 +66,6 @@ public class AdminController {
         log.warn("Shutdown requested by {}", principal.getName());
         exitAsync(0);
         return ResponseEntity.ok(new MessageDTO("Shutdown signal sent."));
-    }
-
-    @PostMapping("/flush-cache")
-    public ResponseEntity<MessageDTO> flushCache() {
-        CacheManager manager = cacheManager.getIfAvailable();
-        if (manager == null) {
-            return ResponseEntity.ok(new MessageDTO("No cache is configured; nothing to flush."));
-        }
-        manager.getCacheNames().forEach(name -> {
-            var cache = manager.getCache(name);
-            if (cache != null) cache.clear();
-        });
-        return ResponseEntity.ok(new MessageDTO("All system caches have been flushed successfully."));
     }
 
     @PostMapping("/lockdown")

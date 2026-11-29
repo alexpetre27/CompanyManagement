@@ -37,8 +37,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = authHeader.substring(7).trim();
             try {
-                Long userId = jwtUtil.extractUserId(token);
-                UserDetails userDetails = userDetailsService.loadUserById(userId);
+                JwtUtil.TokenClaims claims = jwtUtil.parseToken(token);
+                Long userId = claims.userId();
+                UserDetails userDetails = userDetailsService.loadUserForToken(userId, claims.issuedAt());
 
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
@@ -46,7 +47,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
                 activityTracker.recordActivity(userId);
             } catch (Exception ex) {
-                // Invalid/expired token or deleted user: continue unauthenticated,
+                // Invalid/expired/revoked token or deleted user: continue unauthenticated,
                 // the entry point will answer 401 for protected resources.
                 SecurityContextHolder.clearContext();
             }

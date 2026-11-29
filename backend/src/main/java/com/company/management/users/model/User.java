@@ -3,6 +3,7 @@ package com.company.management.users.model;
 import com.company.management.projects.model.Microservice;
 import jakarta.persistence.*;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 @Entity
@@ -47,6 +48,15 @@ public class User {
     @Column(name = "project_role")
     private ProjectRole projectRole;
 
+    /** Null in rows created before this column existed; read through {@link #getAuthProvider()}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auth_provider", length = 20)
+    private AuthProvider authProvider;
+
+    /** Tokens issued before this instant are rejected. Null = not changed since the column was added. */
+    @Column(name = "password_changed_at")
+    private Instant passwordChangedAt;
+
     public User() {
         this.createdAt = LocalDateTime.now();
         this.role = "USER";
@@ -72,4 +82,9 @@ public class User {
     public void setProject(Microservice project) { this.project = project; }
     public ProjectRole getProjectRole() { return projectRole; }
     public void setProjectRole(ProjectRole projectRole) { this.projectRole = projectRole; }
+    public AuthProvider getAuthProvider() { return authProvider != null ? authProvider : AuthProvider.LOCAL; }
+    public void setAuthProvider(AuthProvider authProvider) { this.authProvider = authProvider; }
+    public boolean isGoogleAccount() { return getAuthProvider() == AuthProvider.GOOGLE; }
+    public Instant getPasswordChangedAt() { return passwordChangedAt; }
+    public void setPasswordChangedAt(Instant passwordChangedAt) { this.passwordChangedAt = passwordChangedAt; }
 }

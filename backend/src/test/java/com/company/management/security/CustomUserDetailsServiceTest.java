@@ -3,8 +3,10 @@ package com.company.management.security;
 import com.company.management.users.model.User;
 import com.company.management.users.repository.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,4 +54,41 @@ class CustomUserDetailsServiceTest {
                 .hasMessage("Invalid credentials");
     }
 
+    // --- C-5: tokens issued before a password change are revoked ---
+
+    @Test
+    void tokenIssuedBeforePasswordChangeIsRejected() {
+        User user = user();
+        user.setPasswordChangedAt(Instant.parse("2026-01-01T10:00:05.300Z"));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> service.loadUserForToken(1L, Instant.parse("2026-01-01T10:00:04Z")))
+                .isInstanceOf(CredentialsExpiredException.class);
+    }
+
+    @Test
+    void tokenIssuedInTheSameSecondOrLaterIsAccepted() {
+        User user = user();
+        // iat has whole-second precision: a login right after the change gets iat 10:00:05.
+        user.setPasswordChangedAt(Instant.parse("2026-01-01T10:00:05.300Z"));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        assertThat(service.loadUserForToken(1L, Instant.parse("2026-01-01T10:00:05Z")).getUsername()).isEqualTo("alice");
+        assertThat(service.loadUserForToken(1L, Instant.parse("2026-01-01T11:00:00Z")).getUsername()).isEqualTo("alice");
+    }
+
+    @Test
+    void usersWhoNeverChangedTheirPasswordKeepTheirTokens() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user()));
+
+        assertThat(service.loadUserForToken(1L, Instant.parse("2020-01-01T00:00:00Z")).getUsername()).isEqualTo("alice");
+    }
+
+    @Test
+    void tokenForDeletedUserIsRejected() {
+        when(userRepository.findById(9L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.loadUserForToken(9L, Instant.now()))
+                .isInstanceOf(UsernameNotFoundException.class);
+    }
 }

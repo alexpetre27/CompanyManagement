@@ -4,7 +4,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Counts unexpected server errors (HTTP 500) since startup; surfaced on the admin dashboard. */
+/** Counts unexpected server errors (HTTP 5xx) since startup; surfaced on the admin dashboard. Client errors (4xx) are not counted. */
 @Component
 public class ErrorCounter {
 

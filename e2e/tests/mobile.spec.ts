@@ -1,16 +1,24 @@
 import { test, expect, login, ADMIN } from "./fixtures";
 
 test.describe("mobile layout", () => {
-  test("hamburger menu navigates and pages do not overflow", async ({ page }) => {
+  test("menu opens as a dialog, navigates, closes with Escape, and pages do not overflow", async ({ page }) => {
     await login(page, ADMIN.id, ADMIN.pw);
 
-    const aside = page.locator("aside");
-    await expect(aside).not.toBeInViewport();
-    await page.locator("div.lg\\:hidden button").first().click();
-    await expect(aside).toBeInViewport();
-    await aside.getByRole("link", { name: "Projects" }).click();
+    const openMenu = page.getByRole("button", { name: "Open menu" });
+    const menu = page.getByRole("dialog");
+    await expect(menu).toHaveCount(0);
+
+    // Escape closes it and returns focus to the menu button.
+    await openMenu.click();
+    await expect(menu).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(openMenu).toBeFocused();
+
+    await openMenu.click();
+    await menu.getByRole("link", { name: "Projects" }).click();
     await expect(page).toHaveURL(/\/projects$/);
-    await expect(aside).not.toBeInViewport();
+    await expect(menu).toHaveCount(0);
 
     for (const p of ["/", "/projects", "/users", "/settings", "/admin", "/status", "/login"]) {
       await page.goto(p);

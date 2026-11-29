@@ -11,6 +11,7 @@ import com.company.management.users.dto.UserDTOs.UserCreateRequestDTO;
 import com.company.management.users.dto.UserDTOs.UserPreferencesDTO;
 import com.company.management.users.dto.UserDTOs.UserResponseDTO;
 import com.company.management.users.dto.UserDTOs.UserUpdateRequestDTO;
+import com.company.management.users.model.AuthProvider;
 import com.company.management.users.model.ProjectRole;
 import com.company.management.users.model.User;
 import com.company.management.users.repository.UserRepository;
@@ -20,6 +21,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -28,6 +31,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -62,6 +66,21 @@ public class UserService {
         return userRepository.findAll().stream().map(this::mapToDTO).toList();
     }
 
+    /**
+     * The user directory: administrators see everyone; other users only see the members of their own
+     * project (themselves included), or just themselves while they are not assigned to a project.
+     */
+    @Transactional(readOnly = true)
+    public List<UserResponseDTO> getUsersVisibleTo(String username, boolean isAdmin) {
+        if (isAdmin) {
+            return getAllUsers();
+        }
+        User user = getUserOrThrow(username);
+        Microservice project = user.getProject();
+        List<User> visible = project == null ? List.of(user) : userRepository.findByProject_Id(project.getId());
+        return visible.stream().map(this::mapToDTO).toList();
+    }
+
     @Transactional(readOnly = true)
     public UserResponseDTO getUserProfile(String username) {
         return mapToDTO(getUserOrThrow(username));
@@ -92,25 +111,42 @@ public class UserService {
     public UserResponseDTO updateProfile(String currentUsername, UserUpdateRequestDTO dto) {
         User user = getUserOrThrow(currentUsername);
 
-        if (dto.username() != null && !dto.username().isBlank()) {
+        // null = leave unchanged. The DTO has already trimmed the values; Bean Validation rejects a
+        // blank username, and a blank e-mail (which @Email accepts) is rejected here.
+        if (dto.username() != null) {
             String newUsername = dto.username().trim();
-            if (!newUsername.equals(user.getUsername()) && userRepository.existsByUsername(newUsername)) {
-                throw new ConflictException("Username is already taken");
+            if (newUsername.isEmpty()) {
+                throw new BadRequestException("Username cannot be empty");
             }
-            user.setUsername(newUsername);
+            if (!newUsername.equals(user.getUsername())) {
+                if (userRepository.existsByUsernameIgnoreCaseAndIdNot(newUsername, user.getId())) {
+                    throw new ConflictException("Username is already taken");
+                }
+                user.setUsername(newUsername);
+            }
         }
 
-        if (dto.email() != null && !dto.email().isBlank()) {
+        if (dto.email() != null) {
             String newEmail = dto.email().trim();
+            if (newEmail.isEmpty()) {
+                throw new BadRequestException("Email cannot be empty");
+            }
             String oldEmail = user.getEmail();
             if (!newEmail.equalsIgnoreCase(oldEmail)) {
+                // The address is the identity Google vouched for; changing it would let the account
+                // drift away from (or collide with) the Google identity that signs into it.
+                if (user.isGoogleAccount()) {
+                    throw new BadRequestException("The email of a Google account cannot be changed");
+                }
                 if (userRepository.existsByEmailIgnoreCase(newEmail)) {
                     throw new ConflictException("Email is already in use");
                 }
                 // Tasks are keyed by owner e-mail; keep them attached to this user.
                 taskRepository.reassignOwner(oldEmail, newEmail);
+                user.setEmail(newEmail);
+            } else if (!user.isGoogleAccount()) {
+                user.setEmail(newEmail); // only the letter case differs
             }
-            user.setEmail(newEmail);
         }
 
         return mapToDTO(userRepository.save(user));
@@ -131,6 +167,8 @@ public class UserService {
             throw new BadRequestException("Current password is incorrect");
         }
         user.setPassword(passwordEncoder.encode(dto.newPassword()));
+        // Revokes every token issued before now (checked by the JWT filter).
+        user.setPasswordChangedAt(Instant.now());
         userRepository.save(user);
     }
 
@@ -159,17 +197,40 @@ public class UserService {
             throw new UncheckedIOException("Could not store avatar", e);
         }
 
-        deleteLocalAvatar(user.getAvatar());
-        user.setAvatar(UPLOAD_URL_PREFIX + fileName);
+        String oldAvatar = user.getAvatar();
+        String newAvatar = UPLOAD_URL_PREFIX + fileName;
+        user.setAvatar(newAvatar);
         userRepository.save(user);
-        return user.getAvatar();
+        replaceAvatarFileAfterCompletion(oldAvatar, newAvatar);
+        return newAvatar;
+    }
+
+    /**
+     * The old file may only disappear once the new URL is committed; if the transaction rolls back,
+     * the database still points at the old file and the freshly written one is the orphan instead.
+     */
+    private void replaceAvatarFileAfterCompletion(String oldAvatar, String newAvatar) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            deleteLocalAvatar(oldAvatar); // no surrounding transaction (e.g. plain unit test): already "committed"
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_COMMITTED) {
+                    deleteLocalAvatar(oldAvatar);
+                } else {
+                    deleteLocalAvatar(newAvatar);
+                }
+            }
+        });
     }
 
     @Transactional
     public UserResponseDTO registerNewUser(UserCreateRequestDTO dto) {
         String username = dto.username().trim();
         String email = dto.email().trim();
-        if (userRepository.existsByUsername(username)) {
+        if (userRepository.existsByUsernameIgnoreCase(username)) {
             throw new ConflictException("Username is already taken");
         }
         if (userRepository.existsByEmailIgnoreCase(email)) {
@@ -181,6 +242,7 @@ public class UserService {
         user.setEmail(email);
         user.setPassword(passwordEncoder.encode(dto.password()));
         user.setRole("USER");
+        user.setAuthProvider(AuthProvider.LOCAL);
         user.setNotificationsEnabled(true);
         user.setThemePreference("LIGHT");
         return mapToDTO(userRepository.save(user));
@@ -246,7 +308,8 @@ public class UserService {
                 user.getThemePreference(),
                 project != null ? project.getId() : null,
                 project != null ? project.getName() : null,
-                user.getProjectRole()
+                user.getProjectRole(),
+                user.getAuthProvider().name()
         );
     }
 }

@@ -88,6 +88,15 @@ class TaskServiceTest {
     }
 
     @Test
+    void createTaskRecordsProjectIdForLaterRenames() {
+        taskService.createTask(new CreateTaskDTO("Write docs", 10L, null, null), "alice", false);
+
+        ArgumentCaptor<Task> saved = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).save(saved.capture());
+        assertThat(saved.getValue().getProjectId()).isEqualTo(10L);
+    }
+
+    @Test
     void nonAdminCannotAssignTasksToOthers() {
         taskService.createTask(new CreateTaskDTO("Sneaky", 10L, TaskDifficulty.HIGH, 2L), "alice", false);
 

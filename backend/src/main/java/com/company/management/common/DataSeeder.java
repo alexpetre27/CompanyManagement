@@ -2,6 +2,7 @@ package com.company.management.common;
 
 import com.company.management.projects.model.Microservice;
 import com.company.management.projects.repository.MicroserviceRepository;
+import com.company.management.users.model.AuthProvider;
 import com.company.management.users.model.ProjectRole;
 import com.company.management.users.model.User;
 import com.company.management.users.repository.UserRepository;
@@ -103,6 +104,7 @@ public class DataSeeder implements CommandLineRunner {
         admin.setEmail(adminEmail);
         admin.setPassword(passwordEncoder.encode(password));
         admin.setRole("ADMIN");
+        admin.setAuthProvider(AuthProvider.LOCAL);
         userRepository.save(admin);
         log.info("Created initial administrator '{}'", adminUsername);
     }

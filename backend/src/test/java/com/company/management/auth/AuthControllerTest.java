@@ -1,6 +1,7 @@
 package com.company.management.auth;
 
 import com.company.management.auth.controller.AuthController;
+import com.company.management.auth.dto.AuthDTOs.LoginRequestDTO;
 import com.company.management.auth.dto.AuthDTOs.LoginResponseDTO;
 import com.company.management.auth.dto.AuthDTOs.SocialLoginRequestDTO;
 import com.company.management.auth.service.AuthService;
@@ -33,6 +34,20 @@ class AuthControllerTest {
 
         assertThatThrownBy(() -> controller.socialLogin("", request)).isInstanceOf(AccessDeniedException.class);
         verify(authService, never()).socialLogin(any());
+    }
+
+    @Test
+    void loginTrustsTheForwardedClientAddressOnlyWithTheSecret() {
+        LoginRequestDTO login = new LoginRequestDTO("alice", "pw");
+        AuthController controller = new AuthController(authService, mock(UserService.class), "s3cret-shared-value");
+
+        controller.login(login, "s3cret-shared-value", "203.0.113.7");
+        verify(authService).login(login, "203.0.113.7");
+
+        controller.login(login, "wrong", "198.51.100.1");
+        controller.login(login, null, "198.51.100.2");
+        controller.login(login, "s3cret-shared-value", "not an address; drop table");
+        verify(authService, times(3)).login(login, null);
     }
 
     @Test

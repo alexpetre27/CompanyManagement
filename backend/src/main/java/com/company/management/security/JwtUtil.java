@@ -1,5 +1,6 @@
 package com.company.management.security;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -7,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
 
 /**
@@ -44,15 +46,23 @@ public class JwtUtil {
                 .compact();
     }
 
-    /** @return the user id stored in the token; throws if the token is invalid or expired. */
-    public Long extractUserId(String token) {
-        String subject = Jwts.parser()
+    /** What the JWT filter needs from a token. {@code issuedAt} has whole-second precision (JWT "iat"). */
+    public record TokenClaims(Long userId, Instant issuedAt) {}
+
+    /** @return the token's user id and issue time; throws if the token is invalid or expired. */
+    public TokenClaims parseToken(String token) {
+        Claims claims = Jwts.parser()
                 .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
-                .getPayload()
-                .getSubject();
-        return Long.valueOf(subject);
+                .getPayload();
+        Date issuedAt = claims.getIssuedAt();
+        return new TokenClaims(Long.valueOf(claims.getSubject()), issuedAt != null ? issuedAt.toInstant() : null);
+    }
+
+    /** @return the user id stored in the token; throws if the token is invalid or expired. */
+    public Long extractUserId(String token) {
+        return parseToken(token).userId();
     }
 
     public long getExpirationMs() {

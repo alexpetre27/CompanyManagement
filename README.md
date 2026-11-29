@@ -55,15 +55,15 @@ npm run dev
 | --- | --- | --- |
 | `JWT_SECRET` | backend | Signs API tokens (≥ 32 chars, required) |
 | `JWT_EXPIRATION_MS` | backend | Token lifetime, default 24h |
-| `INTERNAL_API_SECRET` | both | Shared secret for `/api/auth/social`; Google sign-in is disabled without it |
+| `INTERNAL_API_SECRET` | both | Shared secret between Next.js and the API. Required for Google sign-in; also lets the API rate-limit failed logins per browser instead of per account only |
 | `AUTH_SECRET` | frontend | Encrypts the Auth.js session cookie |
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | frontend | Optional Google sign-in |
 | `ADMIN_*`, `SEED_DEMO_DATA` | backend | First-run seed data |
-| `API_DOCS_ENABLED` | backend | Swagger UI at `/swagger-ui.html` (default on) |
+| `API_DOCS_ENABLED` | backend | Swagger UI at `/swagger-ui.html` (default off; set `true` for local development) |
 
 ## Roles
 
-* **System role** (`USER` / `ADMIN`) controls access. New registrations are always `USER`.
-* **Project role** (Developer / Manager / Designer) is set when an admin assigns a user to a project.
-* Admin console: maintenance mode (only admins can use the API while on), cache flush,
-  restart/shutdown (the container restart policy brings the backend back).
+* **System role** (`USER` / `ADMIN`) controls access. New registrations are always `USER`; admins add people from Team → Add person.
+* **Project role** (Developer / Manager / Designer) is set when an admin assigns a user to a project. A person belongs to one project at a time, and each project needs its own port.
+* Admin console: maintenance mode (only admins can use the API while on) and
+  restart/shutdown, which ask you to type the action (the container restart policy brings the backend back).

@@ -2,13 +2,17 @@ package com.company.management.common.exception;
 
 import com.company.management.common.dto.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -111,16 +115,77 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.METHOD_NOT_ALLOWED, ex.getMessage(), request);
     }
 
-    /** Unexpected failures: log the details, return a generic message (no internals leak to the client). */
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponse> handleTooManyRequests(TooManyRequestsException ex, HttpServletRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()));
+        return build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), headers, request);
+    }
+
+    /** Bean Validation on method parameters outside the MVC binding (e.g. @Validated services). */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex,
+                                                                   HttpServletRequest request) {
+        String errors = ex.getConstraintViolations().stream()
+                .map(ConstraintViolation::getMessage)
+                .sorted()
+                .collect(Collectors.joining(", "));
+        return build(HttpStatus.BAD_REQUEST, errors.isEmpty() ? "Validation failed" : errors, request);
+    }
+
+    /** The user lookup itself failed during login (e.g. database down): a server error, not bad credentials. */
+    @ExceptionHandler(InternalAuthenticationServiceException.class)
+    public ResponseEntity<ErrorResponse> handleInternalAuthentication(InternalAuthenticationServiceException ex,
+                                                                      HttpServletRequest request) {
+        return handleGeneric(ex, request);
+    }
+
+    /**
+     * Unexpected failures: log the details, return a generic message (no internals leak to the client).
+     * Spring MVC's own exceptions (unsupported media type, missing header, method validation, ...)
+     * also arrive here; they carry their proper status and are client errors, not server failures.
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception ex, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
+        if (ex instanceof org.springframework.web.ErrorResponse frameworkError) {
+            if (frameworkError.getStatusCode().is4xxClientError()) {
+                return handleFrameworkClientError(frameworkError, request);
+            }
+            HttpStatus frameworkStatus = HttpStatus.resolve(frameworkError.getStatusCode().value());
+            if (frameworkStatus != null && frameworkStatus.is5xxServerError()) {
+                status = frameworkStatus; // e.g. 503 for an async request timeout
+            }
+        }
         errorCounter.increment();
         log.error("Unhandled error on {} {}", request.getMethod(), request.getRequestURI(), ex);
-        return build(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred", request);
+        return build(status, "An unexpected error occurred", request);
+    }
+
+    private ResponseEntity<ErrorResponse> handleFrameworkClientError(org.springframework.web.ErrorResponse frameworkError,
+                                                                     HttpServletRequest request) {
+        int status = frameworkError.getStatusCode().value();
+        HttpHeaders headers = frameworkError.getHeaders(); // e.g. Allow for 405, Accept for 415
+        log.debug("Client error {} on {} {}: {}", status, request.getMethod(), request.getRequestURI(), frameworkError);
+        if (status == HttpStatus.NOT_ACCEPTABLE.value()) {
+            // The client accepts none of our representations, so a JSON body could not be written anyway.
+            return ResponseEntity.status(status).headers(headers).build();
+        }
+        HttpStatus resolved = HttpStatus.resolve(status);
+        String reason = resolved != null ? resolved.getReasonPhrase() : "Error";
+        String detail = frameworkError.getBody().getDetail();
+        String message = detail != null && !detail.isBlank() ? detail : reason;
+        ErrorResponse body = new ErrorResponse(status, reason, message, request.getRequestURI());
+        return ResponseEntity.status(status).headers(headers).body(body);
+    }
+
+    private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, HttpHeaders headers,
+                                                HttpServletRequest request) {
+        ErrorResponse body = new ErrorResponse(status.value(), status.getReasonPhrase(), message, request.getRequestURI());
+        return new ResponseEntity<>(body, headers, status);
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, HttpServletRequest request) {
-        ErrorResponse body = new ErrorResponse(status.value(), status.getReasonPhrase(), message, request.getRequestURI());
-        return new ResponseEntity<>(body, status);
+        return build(status, message, new HttpHeaders(), request);
     }
 }

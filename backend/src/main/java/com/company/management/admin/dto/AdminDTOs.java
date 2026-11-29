@@ -10,7 +10,9 @@ public class AdminDTOs {
             String serverLoad,
             long errorCount,
             int activeSessions,
-            List<SystemEventDTO> systemEvents
+            List<SystemEventDTO> systemEvents,
+            long activeProjects,
+            long totalProjects
     ) {}
 
     public record SystemEventDTO(

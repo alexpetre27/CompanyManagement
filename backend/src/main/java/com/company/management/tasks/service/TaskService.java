@@ -51,6 +51,7 @@ public class TaskService {
         Task task = new Task();
         task.setTitle(dto.title().trim());
         task.setProjectName(project.getName());
+        task.setProjectId(project.getId());
         task.setDifficulty(dto.difficulty() != null ? dto.difficulty() : TaskDifficulty.LOW);
         task.setIsCompleted(false);
         task.setOwnerEmail(owner.getEmail());

@@ -9,6 +9,11 @@ import jakarta.validation.constraints.Size;
 
 public class UserDTOs {
 
+    /** Request records trim their text fields in the compact constructor, i.e. before Bean Validation runs. */
+    private static String trim(String value) {
+        return value == null ? null : value.trim();
+    }
+
     public record UserResponseDTO(
             Long id,
             String username,
@@ -19,7 +24,9 @@ public class UserDTOs {
             String themePreference,
             Long projectId,
             String projectName,
-            ProjectRole projectRole
+            ProjectRole projectRole,
+            /** "LOCAL" or "GOOGLE"; Google accounts cannot change their e-mail. */
+            String authProvider
     ) {}
 
     public record ChangePasswordDTO(
@@ -38,7 +45,7 @@ public class UserDTOs {
             String themePreference
     ) {}
 
-    /** Both fields are optional; blank values are ignored. */
+    /** Both fields are optional (null = unchanged); a blank value is rejected. */
     public record UserUpdateRequestDTO(
             @Size(min = 3, max = 50, message = "Username must be between 3 and 50 characters")
             @Pattern(regexp = "^[A-Za-z0-9._ -]*$", message = "Username contains invalid characters")
@@ -47,7 +54,12 @@ public class UserDTOs {
             @Email(message = "Invalid email format")
             @Size(max = 100)
             String email
-    ) {}
+    ) {
+        public UserUpdateRequestDTO {
+            username = trim(username);
+            email = trim(email);
+        }
+    }
 
     public record UserCreateRequestDTO(
             @NotBlank(message = "Username is required")
@@ -63,7 +75,12 @@ public class UserDTOs {
             @NotBlank(message = "Password is required")
             @Size(min = 6, max = 100, message = "Password must be between 6 and 100 characters")
             String password
-    ) {}
+    ) {
+        public UserCreateRequestDTO {
+            username = trim(username);
+            email = trim(email);
+        }
+    }
 
     public record AssignUserRequestDTO(
             @NotNull(message = "projectId is required")

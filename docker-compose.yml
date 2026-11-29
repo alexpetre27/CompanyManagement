@@ -19,7 +19,9 @@ services:
 
   backend:
     build: ./backend
-    restart: unless-stopped
+    # on-failure: POST /api/admin/restart exits with code 1 and is restarted;
+    # POST /api/admin/shutdown exits with code 0 and stays down.
+    restart: on-failure
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
