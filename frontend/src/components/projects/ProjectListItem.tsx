@@ -1,74 +1,54 @@
-"use client";
-
+import Link from "next/link";
 import { Users, Calendar, ChevronRight } from "lucide-react";
 import { ProjectCardProps } from "@/types/project";
+import { StatusDot } from "@/components/projects/StatusBadge";
 
-export function ProjectListItem({ project, onClick }: ProjectCardProps) {
-  const statusColors: Record<string, string> = {
-    ACTIVE: "bg-blue-500",
-    COMPLETED: "bg-green-500",
-    ON_HOLD: "bg-orange-500",
-    DEFAULT: "bg-slate-300",
-  };
-
-  const statusColor =
-    statusColors[(project.status || "").toUpperCase()] || statusColors.DEFAULT;
-
+/** A project in the list view. The whole row is one link to the project's page. */
+export function ProjectListItem({ project }: ProjectCardProps) {
   return (
-    <div
-      onClick={() => onClick(project)}
-      className="group flex items-center justify-between p-4 bg-white rounded-xl border border-slate-100 shadow-sm hover:shadow-md hover:border-indigo-100 transition-all cursor-pointer"
+    <Link
+      href={`/projects/${project.id}`}
+      className="group flex items-center justify-between gap-4 rounded-xl border border-line bg-white px-4 py-3.5 transition-colors hover:border-indigo-200"
     >
-      {" "}
-      <div className="flex items-center gap-4 min-w-50">
-        <div
-          className={`w-2.5 h-2.5 rounded-full ${statusColor}`}
-          title={project.status}
-        />
-        <div>
-          <h3 className="text-sm font-bold text-slate-800 group-hover:text-indigo-600 transition-colors">
-            {project.name}
-          </h3>
-          <p className="text-[10px] text-slate-400 font-medium">
-            {project.version}
-          </p>
+      <div className="flex min-w-0 items-center gap-3.5 sm:min-w-56">
+        <StatusDot status={project.status} />
+        <div className="min-w-0">
+          <h3 className="truncate text-sm font-semibold text-ink group-hover:text-indigo-700">{project.name}</h3>
+          <p className="text-xs font-medium tabular-nums text-slate-500">{project.version}</p>
         </div>
       </div>
-      <div className="hidden sm:block flex-1 mx-6">
-        <p className="text-xs text-slate-500 truncate max-w-md">
+      <div className="hidden min-w-0 flex-1 sm:block">
+        <p className="max-w-md truncate text-xs text-slate-500">
           {project.description || "No description provided."}
         </p>
-        <div className="flex gap-1 mt-1.5">
+        <div className="mt-1.5 flex gap-1.5">
           {project.techStack?.slice(0, 3).map((tech) => (
-            <span
-              key={tech}
-              className="text-[9px] px-1.5 py-0.5 bg-slate-50 text-slate-500 rounded border border-slate-100"
-            >
+            <span key={tech} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">
               {tech}
             </span>
           ))}
         </div>
       </div>
-      <div className="flex items-center gap-6">
-        <div className="flex items-center gap-1.5 text-slate-400 bg-slate-50 px-2 py-1 rounded-lg">
-          <Users size={14} />
-          <span className="text-xs font-bold text-slate-600">
+      <div className="flex shrink-0 items-center gap-5 text-slate-500">
+        <span className="flex items-center gap-1.5">
+          <Users size={14} aria-hidden="true" />
+          <span className="text-xs font-semibold text-slate-600">
             {project.teamCount || 0}
+            <span className="sr-only"> members</span>
           </span>
-        </div>
+        </span>
 
-        <div className="hidden md:flex items-center gap-1.5 text-slate-400">
-          <Calendar size={14} />
-          <span className="text-[11px] font-medium">{project.updatedAt}</span>
-        </div>
+        <span className="hidden items-center gap-1.5 md:flex">
+          <Calendar size={14} aria-hidden="true" />
+          <span className="text-xs font-medium">{project.updatedAt}</span>
+        </span>
 
-        <div className="pl-2 border-l border-slate-100">
-          <ChevronRight
-            size={18}
-            className="text-slate-300 group-hover:text-indigo-500 transition-colors"
-          />
-        </div>
+        <ChevronRight
+          size={18}
+          aria-hidden="true"
+          className="text-slate-300 transition-colors group-hover:text-indigo-500"
+        />
       </div>
-    </div>
+    </Link>
   );
 }

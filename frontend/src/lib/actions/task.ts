@@ -29,3 +29,16 @@ export async function toggleTaskAction(taskId: string) {
   if (result.success) revalidatePath("/");
   return result;
 }
+
+/** DELETE /tasks/{id}: 204 on success, 404 when the task is not the caller's. */
+export async function deleteTaskAction(taskId: string) {
+  const result = await toActionResult(
+    () =>
+      backendFetch<void>(`/tasks/${encodeURIComponent(String(taskId))}`, {
+        method: "DELETE",
+      }),
+    "Task deleted",
+  );
+  if (result.success) revalidatePath("/");
+  return result;
+}

@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { backendFetch, toActionResult } from "@/lib/server/backend";
 import type { BackendUser, ProjectRole } from "@/types/user";
 
-export async function updateProfileAction(data: { username: string; email: string }) {
+/** `email` is omitted for Google accounts (their e-mail cannot be changed). */
+export async function updateProfileAction(data: { username: string; email?: string }) {
   const result = await toActionResult(
     () => backendFetch<BackendUser>("/users/me", { method: "PATCH", body: JSON.stringify(data) }),
     "Profile updated",
@@ -17,12 +18,15 @@ export async function updatePreferencesAction(data: {
   notificationsEnabled?: boolean;
   themePreference?: string;
 }) {
-  return toActionResult(() =>
+  const result = await toActionResult(() =>
     backendFetch<BackendUser>("/users/me/preferences", {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
   );
+  // The theme is rendered by the root layout.
+  if (result.success && data.themePreference) revalidatePath("/", "layout");
+  return result;
 }
 
 export async function changePasswordAction(data: { oldPassword: string; newPassword: string }) {

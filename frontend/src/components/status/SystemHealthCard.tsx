@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { checkSpringBootBackend } from "@/lib/health-check";
+import { PulseDot } from "@/components/PulseDot";
 
 export async function SystemHealthCard() {
   const healthData = await checkSpringBootBackend();
@@ -7,40 +8,22 @@ export async function SystemHealthCard() {
   const isOnline = backend?.status === "operational";
 
   return (
-    <Card className="p-4 rounded-[24px] border border-slate-100 shadow-sm bg-white">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-xs font-bold text-slate-700 uppercase">
-          System Status
-        </h3>
-        <div className="flex items-center gap-1.5">
-          <div
-            className={`w-1.5 h-1.5 rounded-full ${
-              isOnline ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
-            }`}
-          />
-          <span
-            className={`text-[10px] font-bold ${
-              isOnline ? "text-emerald-600" : "text-rose-600"
-            }`}
-          >
-            {isOnline ? "Operational" : "Critical"}
+    <Card className="p-5">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="type-wide text-[0.9375rem] font-bold text-ink">System status</h2>
+        <span className="flex items-center gap-1.5">
+          <PulseDot tone={isOnline ? "good" : "bad"} />
+          <span className={`text-xs font-semibold ${isOnline ? "text-emerald-700" : "text-rose-700"}`}>
+            {isOnline ? "Operational" : "Not responding"}
           </span>
-        </div>
+        </span>
       </div>
-      <div className="space-y-2">
-        <div className="flex justify-between items-center text-xs">
-          <span className="text-slate-500">API Latency</span>
-          <span className="font-mono text-slate-700">
-            {backend?.latency || "-"}
-          </span>
-        </div>
-        <div className="flex justify-between items-center text-xs">
-          <span className="text-slate-500">Uptime</span>
-          <span className="font-mono text-slate-700">
-            {backend?.uptime || "0%"}
-          </span>
-        </div>
-      </div>
+      <dl className="flex items-center justify-between text-sm">
+        <dt className="text-slate-500">API response time</dt>
+        <dd className="font-semibold tabular-nums text-ink">
+          {backend?.latencyMs != null ? `${backend.latencyMs} ms` : "-"}
+        </dd>
+      </dl>
     </Card>
   );
 }

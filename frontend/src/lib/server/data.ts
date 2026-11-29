@@ -1,5 +1,10 @@
 import "server-only";
+import { cache } from "react";
 import { BACKEND_API_URL, backendFetchOrNull } from "@/lib/server/backend";
+import { checkSpringBootBackend } from "@/lib/health-check";
+import type { User, BackendUser } from "@/types/user";
+import type { Project } from "@/types/project";
+import type { AdminStats, DashboardData, Log } from "@/types/dashboard";
 
 /** Public flag; false if the backend cannot be reached (the status page covers that case). */
 export async function getMaintenanceMode(): Promise<boolean> {
@@ -14,10 +19,6 @@ export async function getMaintenanceMode(): Promise<boolean> {
     return false;
   }
 }
-import { checkSpringBootBackend } from "@/lib/health-check";
-import type { User, BackendUser } from "@/types/user";
-import type { Project } from "@/types/project";
-import type { AdminStats, DashboardData, Log } from "@/types/dashboard";
 
 export function toUser(u: BackendUser): User {
   return {
@@ -31,6 +32,7 @@ export function toUser(u: BackendUser): User {
     projectRole: u.projectRole ?? null,
     notificationsEnabled: u.notificationsEnabled ?? true,
     themePreference: u.themePreference ?? "LIGHT",
+    authProvider: u.authProvider ?? "LOCAL",
   };
 }
 
@@ -39,10 +41,11 @@ export async function getUsersServer(): Promise<User[]> {
   return (users ?? []).map(toUser);
 }
 
-export async function getCurrentUserServer(): Promise<User | null> {
+/** Cached per request: the root layout (theme) and pages like Settings share one call. */
+export const getCurrentUserServer = cache(async (): Promise<User | null> => {
   const user = await backendFetchOrNull<BackendUser>("/users/me");
   return user ? toUser(user) : null;
-}
+});
 
 export async function getProjectsServer(): Promise<Project[]> {
   return (await backendFetchOrNull<Project[]>("/projects/microservices")) ?? [];
@@ -61,14 +64,17 @@ export async function getSystemStats(): Promise<AdminStats | null> {
   return backendFetchOrNull<AdminStats>("/admin/stats");
 }
 
+/** Data for the admin console. Every number and log line comes from the backend. */
 export async function getAdminDashboardData() {
-  const [users, projects, health] = await Promise.all([
+  const [stats, users, health, maintenance] = await Promise.all([
+    getSystemStats(),
     getUsersServer(),
-    getProjectsServer(),
     checkSpringBootBackend(),
+    getMaintenanceMode(),
   ]);
 
   const backendService = health.find((s) => s.id === "spring-backend");
+  const dbService = health.find((s) => s.id === "postgres-db");
   const backendStatus =
     backendService?.status === "operational" ? "Online" : "Offline";
 
@@ -77,32 +83,39 @@ export async function getAdminDashboardData() {
     minute: "2-digit",
   });
 
+  // Newest first: this page load's health check, then the sign-ups (systemEvents, currently
+  // only registrations, already come newest first).
   const logs: Log[] = [
-    ...users.slice(0, 3).map((u) => ({
-      type: "INFO" as const,
-      msg: `User registered: ${u.email || u.name || "Unknown"}`,
-      time: "Recent",
-    })),
-    ...projects.slice(0, 3).map((p) => ({
-      type: "SUCCESS" as const,
-      msg: `Project active: ${p.name}`,
-      time: "Active",
-    })),
     {
       type: backendStatus === "Online" ? ("SUCCESS" as const) : ("ERROR" as const),
-      msg: `System Health Check: ${backendStatus}`,
+      msg: backendStatus === "Online" ? "API answered the health check" : "API did not answer the health check",
       time: formattedTime,
     },
+    ...(stats?.systemEvents ?? []).map((e) => ({
+      type: "INFO" as const,
+      msg: `${e.user} signed up`,
+      time: e.time,
+    })),
   ];
 
   return {
     stats: {
-      users: users.length,
-      projects: projects.length,
+      users: stats?.totalUsers ?? null,
+      newUsersToday: stats?.newUsersToday ?? null,
+      activeProjects: stats?.activeProjects ?? null,
+      totalProjects: stats?.totalProjects ?? null,
+      activeSessions: stats?.activeSessions ?? null,
+      errorCount: stats?.errorCount ?? null,
+      /** "load avg / CPUs", e.g. "12%". */
+      serverLoad: stats?.serverLoad ?? null,
       backendStatus,
+      latencyMs: backendService?.latencyMs ?? null,
+      databaseUp: dbService?.status === "operational",
     },
-    recentUsers: users.slice(0, 5),
+    // Ids are sequential, so the highest ids are the newest accounts.
+    recentUsers: [...users].sort((a, b) => b.id - a.id).slice(0, 5),
     logs,
     serverTime: formattedTime,
+    maintenance,
   };
 }

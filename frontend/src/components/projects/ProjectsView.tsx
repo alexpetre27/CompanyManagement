@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import type { Project } from "@/types/project";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { ProjectListItem } from "@/components/projects/ProjectListItem";
 import { Button } from "@/components/ui/button";
-import { Plus, FolderKanban, Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
+import { PageHeader } from "@/components/PageContainer";
 import { ProjectsToolbar } from "@/components/projects/ProjectToolbar";
 import { CreateProjectDialog } from "@/components/projects/CreateProjectDialog";
+import { PAGE_COPY } from "@/lib/page-copy";
 
 export function ProjectsView({
   initialProjects,
@@ -17,7 +19,6 @@ export function ProjectsView({
   initialProjects: Project[];
   isAdmin: boolean;
 }) {
-  const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -38,32 +39,21 @@ export function ProjectsView({
     });
   }, [initialProjects, searchTerm, filterStatus]);
 
-  const openProject = (project: Project) => router.push(`/projects/${project.id}`);
-
+  // A fragment, not a wrapper: header, toolbar and results are direct children of the
+  // PageContainer and take its spacing, like the sections of every other page.
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#1a1f36] flex items-center gap-3">
-            <div className="p-2 bg-indigo-600 rounded-xl text-white shadow-lg shadow-indigo-200">
-              <FolderKanban size={24} />
-            </div>
-            Projects
-          </h1>
-          <p className="text-sm text-slate-500 font-medium mt-2 ml-1">
-            Overview of your team&apos;s ongoing work and status.
-          </p>
-        </div>
-
-        {isAdmin && (
-          <Button
-            onClick={() => setIsCreateOpen(true)}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-lg shadow-indigo-200 transition-all hover:-translate-y-0.5 active:translate-y-0 text-sm font-bold h-10 px-6"
-          >
-            <Plus size={18} className="mr-2" /> New Project
-          </Button>
-        )}
-      </div>
+    <>
+      <PageHeader
+        title={PAGE_COPY.projects.title}
+        description={PAGE_COPY.projects.description}
+        actions={
+          isAdmin && (
+            <Button onClick={() => setIsCreateOpen(true)} className="h-10 rounded-lg px-4 text-sm font-semibold">
+              <Plus size={16} aria-hidden="true" /> New Project
+            </Button>
+          )
+        }
+      />
 
       <ProjectsToolbar
         searchTerm={searchTerm}
@@ -75,33 +65,49 @@ export function ProjectsView({
       />
 
       {filteredProjects.length > 0 ? (
+        // Filtering and searching animate: cards that drop out fade away and the rest
+        // glide to their new places. (popLayout needs a positioned parent.)
         <div
           className={
             viewMode === "grid"
-              ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
-              : "flex flex-col gap-3"
+              ? "relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+              : "relative flex flex-col gap-2"
           }
         >
-          {filteredProjects.map((project) =>
-            viewMode === "grid" ? (
-              <ProjectCard key={project.id} project={project} onClick={openProject} />
-            ) : (
-              <ProjectListItem key={project.id} project={project} onClick={openProject} />
-            ),
-          )}
+          <AnimatePresence mode="popLayout" initial={false}>
+            {filteredProjects.map((project) => (
+              <motion.div
+                key={`${viewMode}-${project.id}`}
+                layout
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {viewMode === "grid" ? (
+                  <ProjectCard project={project} />
+                ) : (
+                  <ProjectListItem project={project} />
+                )}
+              </motion.div>
+            ))}
+          </AnimatePresence>
         </div>
       ) : (
-        <div className="col-span-full flex flex-col items-center justify-center py-16 bg-white rounded-3xl border border-dashed border-slate-200">
-          <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4">
-            <Search className="text-slate-300" size={24} />
+        // Only animates when a search or filter empties the list, not on a page with no projects.
+        <div
+          className={`col-span-full flex flex-col items-center justify-center rounded-panel border border-dashed border-line bg-white py-16 text-center ${
+            initialProjects.length > 0 ? "animate-in fade-in zoom-in-95 duration-300" : ""
+          }`}
+        >
+          <div className="mb-4 flex size-14 items-center justify-center rounded-full bg-slate-100">
+            <Search className="text-slate-400" size={22} aria-hidden="true" />
           </div>
-          <h3 className="text-slate-900 font-bold mb-1">No projects found</h3>
-          <p className="text-slate-500 text-sm">
-            Try adjusting your search or filters.
-          </p>
+          <h3 className="type-wide mb-1 font-bold text-ink">No projects found</h3>
+          <p className="text-sm text-slate-500">Nothing matches this search and status. Change them or clear both.</p>
           <Button
             variant="link"
-            className="text-indigo-600 mt-2"
+            className="mt-2 font-semibold text-indigo-600"
             onClick={() => {
               setSearchTerm("");
               setFilterStatus("ALL");
@@ -119,6 +125,6 @@ export function ProjectsView({
           isAdmin={isAdmin}
         />
       )}
-    </div>
+    </>
   );
 }

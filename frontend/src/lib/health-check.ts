@@ -1,19 +1,22 @@
 import { MONITORING_CONFIG } from "@/config/monitoring";
 
+/** Only what was actually measured: whether the component answered, and how fast the API did. */
 export interface ServiceHealth {
   id: string;
   name: string;
   type: string;
   status: "operational" | "degraded" | "downtime";
-  uptime: string;
-  latency: string;
+  /** Measured round trip in milliseconds; null when nothing was measured. */
+  latencyMs: number | null;
 }
 
-const DOWN: Omit<ServiceHealth, "id" | "name" | "type"> = {
-  status: "downtime",
-  uptime: "0%",
-  latency: "-",
-};
+/** Latency bands used for colouring: under 200 ms is fast, under 1 s is slow, above that is a problem. */
+export function latencyLevel(ms: number | null): "fast" | "slow" | "bad" | "unknown" {
+  if (ms == null) return "unknown";
+  if (ms < 200) return "fast";
+  if (ms < 1000) return "slow";
+  return "bad";
+}
 
 export async function checkSpringBootBackend(): Promise<ServiceHealth[]> {
   const start = performance.now();
@@ -25,39 +28,35 @@ export async function checkSpringBootBackend(): Promise<ServiceHealth[]> {
       signal: AbortSignal.timeout(5000),
       cache: "no-store",
     });
-    const latency = Math.round(performance.now() - start);
+    const latencyMs = Math.round(performance.now() - start);
 
     // Spring answers 503 with a JSON body when a component (e.g. the DB) is down.
     const data = await res.json().catch(() => null);
     if (!data?.status) throw new Error(`Unexpected health response (HTTP ${res.status})`);
 
-    const results: ServiceHealth[] = [
+    const db = data.components?.db;
+    return [
       {
         id: "spring-backend",
         name: "Spring Boot API",
         type: "Core Backend",
         status: data.status === "UP" ? "operational" : "degraded",
-        uptime: data.status === "UP" ? "100%" : "0%",
-        latency: `${latency}ms`,
+        latencyMs,
+      },
+      {
+        id: "postgres-db",
+        name: "PostgreSQL Database",
+        type: "Database",
+        // The DB is checked by the API, so it has no latency of its own here.
+        status: db?.status === "UP" ? "operational" : "downtime",
+        latencyMs: null,
       },
     ];
-
-    const db = data.components?.db;
-    results.push({
-      id: "postgres-db",
-      name: "PostgreSQL Database",
-      type: "Database",
-      ...(db?.status === "UP"
-        ? { status: "operational" as const, uptime: "100%", latency: "Internal" }
-        : DOWN),
-    });
-
-    return results;
   } catch (error) {
     console.error(`Health check failed for ${url}:`, error);
     return [
-      { id: "spring-backend", name: "Spring Boot API", type: "Core Backend", ...DOWN },
-      { id: "postgres-db", name: "PostgreSQL Database", type: "Database", ...DOWN },
+      { id: "spring-backend", name: "Spring Boot API", type: "Core Backend", status: "downtime", latencyMs: null },
+      { id: "postgres-db", name: "PostgreSQL Database", type: "Database", status: "downtime", latencyMs: null },
     ];
   }
 }
@@ -79,11 +78,10 @@ export async function checkExternalUrl(service: {
       name: service.name,
       type: service.type,
       status: res.ok ? "operational" : "downtime",
-      uptime: res.ok ? "100%" : "0%",
-      latency: `${Math.round(performance.now() - start)}ms`,
+      latencyMs: Math.round(performance.now() - start),
     };
   } catch {
-    return { id: service.id, name: service.name, type: service.type, ...DOWN };
+    return { id: service.id, name: service.name, type: service.type, status: "downtime", latencyMs: null };
   }
 }
 

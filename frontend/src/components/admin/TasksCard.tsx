@@ -2,30 +2,30 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Plus, Coffee } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Plus, ListTodo, Trash2, Loader2 } from "lucide-react";
 import { TaskItemMini } from "@/components/dashboard/MiniTaskItem";
+import { PanelHeader } from "@/components/Panel";
 import { CreateTaskDialog } from "@/components/dashboard/CreateTaskDialog";
-import { toggleTaskAction } from "@/lib/actions/task";
-import type { TasksCardProps } from "@/types/dashboard";
+import { deleteTaskAction, toggleTaskAction } from "@/lib/actions/task";
+import type { Task, TasksCardProps } from "@/types/dashboard";
 import type { User } from "@/types/user";
 
 interface ExtendedTasksCardProps extends TasksCardProps {
   users?: User[];
-  currentUser?: { role?: string };
+  currentUser?: { role?: string; name?: string | null };
 }
 
-export function TasksCard({
-  tasks,
-  projects,
-  users = [],
-  currentUser,
-}: ExtendedTasksCardProps) {
+export function TasksCard({ tasks, projects, users = [], currentUser }: ExtendedTasksCardProps) {
   const router = useRouter();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<Task | null>(null);
 
   const handleToggle = async (taskId: string) => {
     setPendingId(taskId);
@@ -38,63 +38,92 @@ export function TasksCard({
     router.refresh();
   };
 
+  const handleDelete = async (task: Task) => {
+    setDeletingId(task.id);
+    const result = await deleteTaskAction(task.id);
+    setDeletingId(null);
+    if (!result.success) {
+      toast.error(result.message);
+      return;
+    }
+    setToDelete(null);
+    toast.success("Task deleted");
+    router.refresh();
+  };
+
   return (
     <>
-      <Card className="p-0 border-none bg-white rounded-[24px] shadow-sm hover:shadow-md transition-shadow overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-indigo-50 flex items-center justify-center">
-              <Coffee size={14} className="text-indigo-500" />
-            </div>
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              My Tasks
-            </h2>
-          </div>
+      <Card className="overflow-hidden">
+        <PanelHeader
+          title="My tasks"
+          icon={<ListTodo size={16} />}
+          action={
+            <Button
+              size="sm"
+              onClick={() => setIsDialogOpen(true)}
+              className="h-8 gap-1 rounded-lg px-3 text-sm font-semibold"
+            >
+              <Plus size={14} aria-hidden="true" /> Add
+            </Button>
+          }
+        />
 
-          <Button
-            size="sm"
-            onClick={() => setIsDialogOpen(true)}
-            className="h-8 px-3 text-[10px] font-bold rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white gap-1 shadow-sm"
-          >
-            <Plus size={12} /> Add
-          </Button>
-        </div>
-
-        <div className="p-4">
+        <div className="px-5 pb-5">
           {tasks.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {tasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="bg-slate-50/60 rounded-xl p-2 hover:bg-slate-50 transition"
-                >
-                  <TaskItemMini
-                    {...task}
-                    pending={pendingId === task.id}
-                    onToggle={() => handleToggle(task.id)}
-                  />
-                </div>
-              ))}
-            </div>
+            // Long lists scroll inside the card instead of stretching the page.
+            // New tasks scale in, deleted ones fade out and the rest close the gap.
+            <ul className="relative grid max-h-112 grid-cols-1 gap-2 overflow-y-auto md:grid-cols-2">
+              <AnimatePresence mode="popLayout" initial={false}>
+              {tasks.map((task) => {
+                const deleting = deletingId === task.id;
+                return (
+                  <motion.li
+                    key={task.id}
+                    layout
+                    initial={{ opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex items-center gap-1 rounded-xl border border-line pr-1.5 transition-colors hover:border-indigo-200 hover:bg-slate-50/70"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <TaskItemMini
+                        {...task}
+                        pending={pendingId === task.id || deleting}
+                        onToggle={() => handleToggle(task.id)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setToDelete(task)}
+                      disabled={deleting || pendingId === task.id}
+                      aria-label={`Delete task: ${task.title}`}
+                      title="Delete task"
+                      className="shrink-0 rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                    >
+                      {deleting ? (
+                        <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 size={14} aria-hidden="true" />
+                      )}
+                    </button>
+                  </motion.li>
+                );
+              })}
+              </AnimatePresence>
+            </ul>
           ) : (
-            <div className="h-45 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50">
-              <div className="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center mb-3">
-                <Coffee size={18} className="text-indigo-400" />
-              </div>
-
-              <p className="text-xs font-bold text-slate-700">
-                You’re all clear ☕
+            <div className="flex h-45 flex-col items-center justify-center rounded-xl border border-dashed border-line bg-slate-50/60 px-4 text-center">
+              <p className="text-sm font-semibold text-ink">Your list is empty</p>
+              <p className="mb-4 max-w-60 text-sm text-slate-500">
+                Add a task for one of the projects to start tracking your work.
               </p>
-              <p className="text-[11px] text-slate-400 mb-4 max-w-55 text-center">
-                No tasks yet. Enjoy the calm or add a new one.
-              </p>
-
               <Button
                 size="sm"
                 onClick={() => setIsDialogOpen(true)}
-                className="h-8 px-4 text-[10px] font-bold rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100"
+                className="h-8 rounded-lg bg-indigo-50 px-4 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
               >
-                + Create Task
+                Add a task
               </Button>
             </div>
           )}
@@ -108,6 +137,19 @@ export function TasksCard({
         users={users}
         currentUser={currentUser}
       />
+
+      {toDelete && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setToDelete(null)}
+          title="Delete this task?"
+          description={<>&ldquo;{toDelete.title}&rdquo; will be removed from your list. This can&apos;t be undone.</>}
+          confirmLabel="Delete task"
+          destructive
+          pending={deletingId === toDelete.id}
+          onConfirm={() => handleDelete(toDelete)}
+        />
+      )}
     </>
   );
 }

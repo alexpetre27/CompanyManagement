@@ -1,68 +1,52 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useId } from "react";
 import { cn } from "@/lib/utils";
-import {
-  themeConfig,
-  DifficultyLevel,
-  DifficultySelectorProps,
-} from "@/types/dashboard";
+import { themeConfig, DifficultyLevel, DifficultySelectorProps } from "@/types/dashboard";
 
-export function DifficultySelector({
-  value,
-  onChange,
-}: DifficultySelectorProps) {
+const LABELS: Record<DifficultyLevel, string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High" };
+
+/** A native radio group, styled as three tiles: arrow keys move the choice, Tab leaves the group. */
+export function DifficultySelector({ value, onChange }: DifficultySelectorProps) {
+  const name = useId();
+
   return (
-    <div className="grid grid-cols-3 gap-3">
-      {(Object.keys(themeConfig) as Array<DifficultyLevel>).map((level) => {
-        const isSelected = value === level;
-        const theme = themeConfig[level];
-
-        return (
-          <motion.div
-            key={level}
-            onClick={() => onChange(level)}
-            whileHover={{ scale: 1.02, y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            className={cn(
-              "cursor-pointer relative flex flex-col items-center justify-center p-3 h-24 rounded-2xl border-2 transition-all duration-300",
-              isSelected
-                ? cn("bg-white shadow-md", theme.border)
-                : "bg-white/50 border-transparent hover:bg-white hover:border-slate-100",
-            )}
-          >
-            <div
+    <fieldset>
+      <legend className="text-sm font-bold text-slate-700 pl-1 mb-2">Effort</legend>
+      <div className="grid grid-cols-3 gap-3">
+        {(Object.keys(themeConfig) as DifficultyLevel[]).map((level) => {
+          const isSelected = value === level;
+          const theme = themeConfig[level];
+          return (
+            <label
+              key={level}
               className={cn(
-                "mb-2 p-1.5 rounded-full transition-colors",
-                isSelected ? theme.bg : "bg-slate-100",
+                "cursor-pointer relative flex flex-col items-center justify-center p-3 h-24 rounded-2xl border-2 transition-colors",
+                "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-600",
+                isSelected ? cn("bg-white shadow-md", theme.border) : "bg-white/50 border-transparent hover:bg-white hover:border-slate-200",
               )}
             >
-              <theme.icon
-                size={18}
-                className={isSelected ? theme.accent : "text-slate-400"}
+              <input
+                type="radio"
+                name={name}
+                value={level}
+                checked={isSelected}
+                onChange={() => onChange(level)}
+                className="sr-only"
               />
-            </div>
-            <span
-              className={cn(
-                "text-[10px] font-bold uppercase tracking-wider transition-colors",
-                isSelected ? theme.accent : "text-slate-400",
-              )}
-            >
-              {level}
-            </span>
-
-            {isSelected && (
-              <motion.div
-                layoutId="active-dot"
-                className={cn(
-                  "absolute top-2 right-2 w-2 h-2 rounded-full",
-                  theme.button.split(" ")[0],
-                )}
-              />
-            )}
-          </motion.div>
-        );
-      })}
-    </div>
+              <span
+                aria-hidden="true"
+                className={cn("mb-2 p-1.5 rounded-full transition-colors", isSelected ? theme.bg : "bg-slate-100")}
+              >
+                <theme.icon size={18} className={isSelected ? theme.accent : "text-slate-500"} />
+              </span>
+              <span className={cn("text-sm font-bold transition-colors", isSelected ? theme.accent : "text-slate-600")}>
+                {LABELS[level]}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }

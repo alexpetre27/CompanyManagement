@@ -53,6 +53,10 @@ export interface AdminStats {
   serverLoad: string;
   errorCount: number;
   activeSessions: number;
+  /** Projects with status ACTIVE. */
+  activeProjects: number;
+  totalProjects: number;
+  /** Latest registrations (up to 10), newest first. */
   systemEvents: SystemEvent[];
 }
 
@@ -93,7 +97,8 @@ export const themeConfig = {
     border: "border-amber-100",
     accent: "text-amber-600",
     ring: "focus:ring-amber-100",
-    button: "bg-amber-500 hover:bg-amber-600 shadow-amber-200",
+    // amber-700: white text on amber-500 is unreadable (about 2:1 contrast).
+    button: "bg-amber-700 hover:bg-amber-800 shadow-amber-200",
     icon: AlertCircle,
     gradient: "from-amber-50/50 to-white",
   },

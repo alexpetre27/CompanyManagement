@@ -1,4 +1,4 @@
-import NextAuth, { type DefaultSession } from "next-auth";
+import NextAuth, { CredentialsSignin, type DefaultSession } from "next-auth";
 import type { Provider } from "next-auth/providers";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
@@ -45,6 +45,32 @@ interface BackendLoginResponse {
   avatar: string | null;
 }
 
+/**
+ * Credential sign-in failures. The `code` is put in the `code` query parameter that
+ * signIn() returns to the client, so LoginForm can show a precise message.
+ */
+class InvalidCredentialsError extends CredentialsSignin {
+  code = "invalid_credentials";
+}
+class RateLimitedError extends CredentialsSignin {
+  code = "rate_limited";
+}
+class BackendUnavailableError extends CredentialsSignin {
+  code = "backend_unavailable";
+}
+
+/**
+ * The browser's IP address. Next.js fills X-Forwarded-For from the socket when no proxy set it; behind a
+ * reverse proxy, the last entry is the one that proxy appended. A client can forge earlier entries, which
+ * is why the backend also caps failures per account across all addresses.
+ */
+function clientAddress(request: Request | undefined): string | null {
+  const forwarded = request?.headers?.get("x-forwarded-for");
+  const last = forwarded?.split(",").map((part) => part.trim()).filter(Boolean).at(-1);
+  const candidate = (last || request?.headers?.get("x-real-ip") || "").replace(/^::ffff:/, "");
+  return /^[0-9A-Fa-f:.]{2,45}$/.test(candidate) ? candidate : null;
+}
+
 export const isGoogleAuthEnabled = Boolean(
   process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET,
 );
@@ -56,34 +82,49 @@ const providers: Provider[] = [
       identifier: { label: "Username/Email", type: "text" },
       password: { label: "Password", type: "password" },
     },
-    async authorize(credentials) {
+    async authorize(credentials, request) {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      // Lets the backend rate-limit failed logins per browser instead of per account only, so a
+      // stranger guessing a username can't lock its owner out. Only sent with the shared secret.
+      const secret = process.env.INTERNAL_API_SECRET;
+      const clientIp = clientAddress(request);
+      if (secret && clientIp) {
+        headers["X-Internal-Secret"] = secret;
+        headers["X-Client-IP"] = clientIp;
+      }
+
+      let res: Response;
       try {
-        const res = await fetch(`${API_URL}/auth/login`, {
+        res = await fetch(`${API_URL}/auth/login`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             identifier: credentials?.identifier,
             password: credentials?.password,
           }),
           cache: "no-store",
         });
-        if (!res.ok) return null;
-
-        const data: BackendLoginResponse = await res.json();
-        return {
-          id: data.username,
-          name: data.username,
-          username: data.username,
-          email: data.email,
-          token: data.token,
-          expiresInMs: data.expiresInMs,
-          role: data.role,
-          avatar: data.avatar,
-        };
       } catch (error) {
         console.error("Login request to backend failed", error);
-        return null;
+        throw new BackendUnavailableError();
       }
+
+      if (res.status === 429) throw new RateLimitedError();
+      if (res.status >= 500) throw new BackendUnavailableError();
+      if (!res.ok) throw new InvalidCredentialsError();
+
+      const data: BackendLoginResponse | null = await res.json().catch(() => null);
+      if (!data?.token) throw new BackendUnavailableError();
+      return {
+        id: data.username,
+        name: data.username,
+        username: data.username,
+        email: data.email,
+        token: data.token,
+        expiresInMs: data.expiresInMs,
+        role: data.role,
+        avatar: data.avatar,
+      };
     },
   }),
 ];

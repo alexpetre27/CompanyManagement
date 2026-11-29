@@ -3,24 +3,41 @@
 import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  Building2,
-  User,
-  Mail,
-  Lock,
-  Loader2,
-  ArrowRight,
-  AlertCircle,
-} from "lucide-react";
+import { User, Mail, Lock, Loader2, AlertCircle, type LucideIcon } from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
 import { toast } from "sonner";
 import { registerAction } from "@/lib/actions/auth";
 
+type FieldKey = "username" | "email" | "password" | "confirmPassword";
+
+const FIELDS: {
+  key: FieldKey;
+  label: string;
+  type: string;
+  placeholder: string;
+  autoComplete: string;
+  icon: LucideIcon;
+}[] = [
+  { key: "username", label: "Username", type: "text", placeholder: "Username", autoComplete: "username", icon: User },
+  { key: "email", label: "Email", type: "email", placeholder: "name@company.com", autoComplete: "email", icon: Mail },
+  { key: "password", label: "Password", type: "password", placeholder: "••••••••", autoComplete: "new-password", icon: Lock },
+  {
+    key: "confirmPassword",
+    label: "Confirm password",
+    type: "password",
+    placeholder: "••••••••",
+    autoComplete: "new-password",
+    icon: Lock,
+  },
+];
+
+/** Public self-registration. (Signed-in admins add people from the Team page instead.) */
 export function RegisterForm() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState("");
   const router = useRouter();
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<Record<FieldKey, string>>({
     username: "",
     email: "",
     password: "",
@@ -58,142 +75,72 @@ export function RegisterForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md animate-in fade-in zoom-in duration-500">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-600 rounded-2xl shadow-xl shadow-indigo-200 mb-4">
-            <Building2 className="text-white" size={32} />
-          </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-            Create an Account
-          </h1>
-          <p className="text-slate-500 mt-2 font-medium">Join our team today</p>
+    <div className="min-h-screen flex items-center justify-center bg-app px-4 py-12">
+      <div className="w-full max-w-100">
+        <div className="mb-8">
+          <BrandMark className="mb-6 size-12" />
+          <h1 className="type-display text-[2rem] leading-[1.1] text-ink">Create an account</h1>
+          <p className="mt-2 text-[0.9375rem] text-slate-500">You&apos;ll sign in with your username or email.</p>
         </div>
 
-        <div className="bg-white p-8 rounded-[2.5rem] shadow-2xl shadow-slate-200/50 border border-slate-100">
+        <div className="rounded-panel border border-line bg-white p-7 shadow-[0_28px_56px_-28px_rgb(20_23_46/0.22)] sm:p-8 dark:shadow-none">
           <form onSubmit={handleSubmit} className="space-y-5">
             {error && (
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-red-50 text-red-600 text-xs font-bold animate-in fade-in slide-in-from-top-1">
-                <AlertCircle size={14} />
+              <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">
+                <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                 {error}
               </div>
             )}
 
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-slate-700 ml-1">
-                Username
-              </label>
-              <div className="relative group">
-                <User
-                  className="absolute left-4 top-3.5 text-slate-400 group-focus-within:text-indigo-500 transition-colors"
-                  size={18}
-                />
-                <input
-                  type="text"
-                  required
-                  className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 focus:bg-white transition-all outline-none"
-                  placeholder="Username"
-                  value={formData.username}
-                  onChange={(e) =>
-                    setFormData({ ...formData, username: e.target.value })
-                  }
-                />
+            {FIELDS.map((field) => (
+              <div key={field.key} className="space-y-2">
+                <label htmlFor={`register-${field.key}`} className="block text-sm font-semibold text-slate-700">
+                  {field.label}
+                </label>
+                <div className="relative group">
+                  <field.icon
+                    aria-hidden="true"
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-600 transition-colors"
+                    size={18}
+                  />
+                  <input
+                    id={`register-${field.key}`}
+                    type={field.type}
+                    required
+                    autoComplete={field.autoComplete}
+                    className="h-11 w-full rounded-lg border border-input bg-white pl-10 pr-4 text-sm font-medium text-ink outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100"
+                    placeholder={field.placeholder}
+                    value={formData[field.key]}
+                    onChange={(e) => setFormData({ ...formData, [field.key]: e.target.value })}
+                  />
+                </div>
+                {field.key === "password" && (
+                  <p className="text-xs text-slate-500">At least 6 characters.</p>
+                )}
               </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-slate-700 ml-1">
-                Email
-              </label>
-              <div className="relative group">
-                <Mail
-                  className="absolute left-4 top-3.5 text-slate-400 group-focus-within:text-indigo-500 transition-colors"
-                  size={18}
-                />
-                <input
-                  type="email"
-                  required
-                  className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 focus:bg-white transition-all outline-none"
-                  placeholder="name@company.com"
-                  value={formData.email}
-                  onChange={(e) =>
-                    setFormData({ ...formData, email: e.target.value })
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-slate-700 ml-1">
-                Password
-              </label>
-              <div className="relative group">
-                <Lock
-                  className="absolute left-4 top-3.5 text-slate-400 group-focus-within:text-indigo-500 transition-colors"
-                  size={18}
-                />
-                <input
-                  type="password"
-                  required
-                  className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 focus:bg-white transition-all outline-none"
-                  placeholder="••••••••"
-                  value={formData.password}
-                  onChange={(e) =>
-                    setFormData({ ...formData, password: e.target.value })
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-slate-700 ml-1">
-                Confirm Password
-              </label>
-              <div className="relative group">
-                <Lock
-                  className="absolute left-4 top-3.5 text-slate-400 group-focus-within:text-indigo-500 transition-colors"
-                  size={18}
-                />
-                <input
-                  type="password"
-                  required
-                  className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 focus:bg-white transition-all outline-none"
-                  placeholder="••••••••"
-                  value={formData.confirmPassword}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      confirmPassword: e.target.value,
-                    })
-                  }
-                />
-              </div>
-            </div>
+            ))}
 
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-600/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 mt-2 disabled:opacity-70 disabled:cursor-not-allowed"
+              className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 font-semibold text-paper transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               {isLoading ? (
-                <Loader2 className="animate-spin" size={20} />
-              ) : (
                 <>
-                  Register Now
-                  <ArrowRight size={20} />
+                  <Loader2 className="animate-spin" size={20} aria-hidden="true" />
+                  <span className="sr-only">Creating account</span>
                 </>
+              ) : (
+                "Register now"
               )}
             </button>
           </form>
 
-          <div className="mt-8 pt-6 border-t border-slate-100 text-center">
-            <p className="text-slate-500 text-sm font-medium">
+          <div className="mt-6 border-t border-line pt-5">
+            <p className="text-sm text-slate-500">
               Already have an account?{" "}
-              <Link
-                href="/login"
-                className="text-indigo-600 font-bold hover:underline"
-              >
-                Sign in here
+              <Link href="/login" className="font-semibold text-indigo-600 hover:underline">
+                Sign in
               </Link>
             </p>
           </div>

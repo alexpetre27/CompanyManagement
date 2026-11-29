@@ -1,5 +1,8 @@
 export type ProjectRole = "DEVELOPER" | "MANAGER" | "DESIGNER";
 
+/** How the account was created. Missing/null (legacy rows) means LOCAL. */
+export type AuthProvider = "LOCAL" | "GOOGLE";
+
 /** Shape returned by the Spring Boot API (UserResponseDTO). */
 export interface BackendUser {
   id: number;
@@ -12,6 +15,7 @@ export interface BackendUser {
   projectId?: number | null;
   projectName?: string | null;
   projectRole?: ProjectRole | null;
+  authProvider?: AuthProvider | null;
 }
 
 /** Normalised user used by the UI. */
@@ -27,6 +31,8 @@ export interface User {
   projectRole: ProjectRole | null;
   notificationsEnabled: boolean;
   themePreference: string;
+  /** "LOCAL" when missing. */
+  authProvider?: AuthProvider;
 }
 
 export interface UsersTableProps {
@@ -40,7 +46,7 @@ export interface SettingsViewProps {
     email: string;
     role: string;
     avatar?: string | null;
-    notificationsEnabled?: boolean;
     themePreference?: string;
+    authProvider: AuthProvider;
   };
 }
